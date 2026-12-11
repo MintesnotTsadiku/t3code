@@ -20,7 +20,7 @@ Then `t3 update <version>` installs the fork build. To roll back, run
 
 - `apps/server/src/telemetry/AnalyticsService.ts`: `layer` is a no-op. `record`
   returns false, `flush` and `recordOwners` do nothing, and no HTTP client is
-  used. The PostHog key and the ingest host have no defaults. Upstream's sender
+  used. The ingest key and the ingest host have no defaults. Upstream's sender
   stays as `layerSender` for its own tests.
 - `apps/server/src/telemetry/Identify.ts`: no change since upstream #42299
   (24 Nov 2026) stopped reading `~/.codex/auth.json` and `~/.claude.json`.

@@ -39,8 +39,8 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("privacy fork tel
           ConfigProvider.layer(
             ConfigProvider.fromUnknown({
               T3CODE_TELEMETRY_ENABLED: true,
-              T3CODE_POSTHOG_KEY: "phc_privacy_test_key",
-              T3CODE_POSTHOG_HOST: "http://localhost",
+              T3CODE_TELEMETRY_KEY: "phc_privacy_test_key",
+              T3CODE_TELEMETRY_HOST: "http://localhost",
               T3CODE_TELEMETRY_FLUSH_BATCH_SIZE: 1,
             }),
           ),
