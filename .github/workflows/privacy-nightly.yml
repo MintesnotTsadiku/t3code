@@ -19,6 +19,11 @@ on:
         description: Upstream nightly version, for example 0.1.12-nightly.20261124.5191. Empty picks the newest.
         required: false
         default: ""
+      publish:
+        description: Publish the release. Turn off to build and check only.
+        type: boolean
+        required: false
+        default: true
 
 permissions:
   contents: write
@@ -30,6 +35,9 @@ concurrency:
 
 env:
   UPSTREAM_REPO: pingdotgg/t3code
+  # Lowest Node.js version the runtime may embed. 26.15.1 fixes CVE-2026-143945
+  # (memory corruption in JSON.parse). Raise it for the next Node.js security fix.
+  NODE_FLOOR: "26.15.1"
   GH_TOKEN: ${{ github.token }}
 
 jobs:
@@ -170,6 +178,26 @@ jobs:
             exit 1
           fi
 
+      # engines.node picks the Node.js that builds the runtime and is embedded in
+      # it. Changing it here, not on the privacy branch, avoids a merge conflict
+      # on every upstream bump. It does nothing once upstream is at the floor.
+      - name: Raise Node.js to the security floor
+        run: |
+          set -euo pipefail
+          current="$(jq -r '.engines.node' package.json)"
+          if [[ ! "$current" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::engines.node is not an exact version: '$current'"
+            exit 1
+          fi
+          lowest="$(printf '%s\n' "$current" "$NODE_FLOOR" | sort -V | head -n 1)"
+          if [[ "$lowest" == "$NODE_FLOOR" ]]; then
+            echo "Upstream Node.js $current is at or above $NODE_FLOOR."
+            exit 0
+          fi
+          jq --arg node "$NODE_FLOOR" '.engines.node = $node' package.json > "$RUNNER_TEMP/package.json"
+          cp "$RUNNER_TEMP/package.json" package.json
+          echo "Raised Node.js from $current to $NODE_FLOOR."
+
       - name: Setup dependencies
         uses: ./.github/actions/setup-ci-deps
         with:
@@ -247,6 +275,26 @@ jobs:
       - name: Smoke-test CLI archive
         run: node scripts/smoke-cli-archive.ts --archive "release-cli/t3-$VERSION-linux-x64.tar.gz" --expect-version "$VERSION"
 
+      - name: Check embedded Node.js version
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/node-check"
+          mkdir -p "$dir"
+          tar -xzf "release-cli/t3-$VERSION-linux-x64.tar.gz" -C "$dir"
+          binary="$(find "$dir" -type f -name t3 -size +40M)"
+          embedded="$(grep -aoE 'nodejs\.org/download/release/v[0-9]+\.[0-9]+\.[0-9]+' "$binary" | sed 's|.*/v||' | sort -u)"
+          rm -rf "$dir"
+          if [[ ! "$embedded" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Could not read one Node.js version from the runtime: '$embedded'"
+            exit 1
+          fi
+          if [[ "$(printf '%s\n' "$embedded" "$NODE_FLOOR" | sort -V | head -n 1)" != "$NODE_FLOOR" ]]; then
+            echo "::error::The runtime embeds Node.js $embedded, below $NODE_FLOOR"
+            exit 1
+          fi
+          echo "The runtime embeds Node.js $embedded."
+          echo "EMBEDDED_NODE=$embedded" >> "$GITHUB_ENV"
+
       - name: Egress guard
         run: |
           set -o pipefail
@@ -279,6 +327,7 @@ jobs:
           cat SHA256SUMS
 
       - name: Publish release
+        if: github.event_name != 'workflow_dispatch' || inputs.publish
         run: |
           set -euo pipefail
           compare="none (first fork release)"
@@ -291,6 +340,7 @@ jobs:
             echo "- Upstream tag: https://github.com/$UPSTREAM_REPO/releases/tag/v$VERSION"
             echo "- Upstream commit: $UPSTREAM_REPO@$UPSTREAM_SHA"
             echo "- Privacy patch commit: $GITHUB_REPOSITORY@$PRIVACY_SHA"
+            echo "- Embedded Node.js: $EMBEDDED_NODE"
             echo "- Upstream changes since the previous fork release: $compare"
             echo "- Build run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
             echo "- File list against upstream archive: $(cat "$RUNNER_TEMP/files-summary.txt" 2>/dev/null || echo 'not compared')"
