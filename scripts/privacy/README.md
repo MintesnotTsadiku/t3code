@@ -44,8 +44,20 @@ it current when the patch changes.
 
 1. It picks the newest upstream nightly with no release here.
 2. It checks out the upstream tag and merges `privacy` into it.
-3. It runs the telemetry tests, builds the archive, and runs the egress guard.
-4. It publishes `v<version>` as a prerelease with the archive and `SHA256SUMS`.
+3. It raises Node.js to the security floor when upstream is below it.
+4. It runs the telemetry tests, builds the archive, checks the embedded Node.js
+   version, and runs the egress guard.
+5. It publishes `v<version>` as a prerelease with the archive and `SHA256SUMS`.
+
+To test a change without a release, run the workflow on your branch with
+`publish` off.
+
+## Node.js security floor
+
+The runtime embeds the Node.js version from `engines.node` in upstream's
+`package.json`. When Node.js has a security fix that upstream does not use yet,
+raise `NODE_FLOOR` in the workflow and run it. It has no effect once upstream is
+at that version or newer.
 
 ## When the merge conflicts
 
