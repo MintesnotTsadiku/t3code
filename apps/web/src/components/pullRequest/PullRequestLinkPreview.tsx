@@ -169,7 +169,10 @@ export function PullRequestLinkPreview({
                 ) : subject?.kind === "commit" ? (
                   <LinkedCommit commit={subject.commit} />
                 ) : (
-                  <p className="mt-1 text-sm font-medium leading-snug text-foreground text-pretty">
+                  <p
+                    dir={textDirection(card.title)}
+                    className="mt-1 text-sm font-medium leading-snug text-foreground text-pretty"
+                  >
                     {card.title}
                   </p>
                 )}
@@ -224,7 +227,11 @@ function LinkedComment({
         ) : (
           <>
             {author}
-            <PullRequestReviewOutcomeBadge outcome={outcome} className="shrink-0" />
+            <PullRequestReviewOutcomeBadge
+              outcome={outcome}
+              historical={subject.approvalConfirmed === false}
+              className="shrink-0"
+            />
           </>
         )}
         <span aria-hidden>·</span>
@@ -234,7 +241,7 @@ function LinkedComment({
       </div>
       {subject.excerpt === null ? null : (
         <p
-          dir={textDirection(subject.excerpt)}
+          dir={subject.direction}
           className="mt-1.5 line-clamp-4 text-xs leading-relaxed text-foreground text-pretty"
         >
           {subject.excerpt}
@@ -252,7 +259,10 @@ function LinkedCommit({
   const author = commit.authors?.[0];
   return (
     <div className="mt-2 min-w-0">
-      <p className="text-sm font-medium leading-snug text-foreground text-pretty">
+      <p
+        dir={textDirection(commit.messageHeadline)}
+        className="text-sm font-medium leading-snug text-foreground text-pretty"
+      >
         {commit.messageHeadline}
       </p>
       <div className="mt-1.5 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">

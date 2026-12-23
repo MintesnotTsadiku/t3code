@@ -19,9 +19,12 @@ Then `t3 update <version>` installs the fork build. To roll back, run
 ## What the patch changes
 
 - `apps/server/src/telemetry/AnalyticsService.ts`: `layer` is a no-op. `record`
-  returns false, `flush` and `recordOwners` do nothing, and no HTTP client is
-  used. The ingest key and the ingest host have no defaults. Upstream's sender
-  stays as `layerSender` for its own tests.
+  and `recordError` return false, `flush`, `recordOwners` and `watchOwners` do
+  nothing, and no HTTP client is used. The status is always `off` and locked by
+  "the privacy build", so `setTier` is refused and the app cannot turn telemetry
+  on. The ingest host has no default. Upstream's sender stays as `layerSender`
+  for its own tests. Health events and web client errors go through this service,
+  so they are never sent.
 - `apps/server/src/telemetry/Identify.ts`: no change since upstream #42299
   (24 Nov 2026) stopped reading `~/.codex/auth.json` and `~/.claude.json`.
   `Privacy.test.ts` still proves it reads no provider file.
