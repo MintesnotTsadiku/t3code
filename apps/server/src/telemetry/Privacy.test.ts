@@ -75,7 +75,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("privacy fork tel
             errorTag: "TypeError",
           }),
         );
-        yield* analytics.recordOwners([{ source: "openai", ownerId: "owner" }], "server");
+        yield* analytics.recordOwners([{ source: "connect", ownerId: "owner" }], "server");
         yield* analytics.recordOwners([{ source: "device", ownerId: "device" }], "client");
         yield* Effect.scoped(
           analytics.watchOwners([{ source: "device", ownerId: "watched" }], "client"),
@@ -89,7 +89,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("privacy fork tel
           configuredTier: "off",
           lockedBy: "managed_policy",
           lockDetail: "the privacy build",
-        };
+        } as const;
         assert.deepEqual(yield* analytics.status, off);
         const changes = yield* analytics.statusChanges.pipe(Stream.take(1), Stream.runCollect);
         assert.deepEqual(Array.from(changes), [off]);
