@@ -64,7 +64,9 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("privacy fork tel
         const analytics = yield* AnalyticsService.AnalyticsService;
         const recorded: Array<boolean> = [];
         for (let index = 0; index < 5; index += 1) {
-          recorded.push(yield* analytics.record("feature.used", { feature: "terminal.open", index }));
+          recorded.push(
+            yield* analytics.record("feature.used", { feature: "terminal.open", index }),
+          );
         }
         recorded.push(
           yield* analytics.recordError({
