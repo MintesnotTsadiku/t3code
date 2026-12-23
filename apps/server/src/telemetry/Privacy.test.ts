@@ -7,6 +7,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
+import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
@@ -16,6 +17,7 @@ import { hashTelemetryId } from "@t3tools/shared/telemetryId";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as ServerConfig from "../config.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
+import * as ServerSettings from "../serverSettings.ts";
 import * as AnalyticsService from "./AnalyticsService.ts";
 import * as Identify from "./Identify.ts";
 
@@ -38,8 +40,6 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("privacy fork tel
         Layer.provide(
           ConfigProvider.layer(
             ConfigProvider.fromUnknown({
-              T3CODE_TELEMETRY_ENABLED: true,
-              T3CODE_TELEMETRY_KEY: "phc_privacy_test_key",
               T3CODE_TELEMETRY_HOST: "http://localhost",
               T3CODE_TELEMETRY_FLUSH_BATCH_SIZE: 1,
             }),
@@ -47,10 +47,15 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("privacy fork tel
         ),
         Layer.provide(
           Layer.mergeAll(
+            Layer.succeed(HostProcess.Environment, {
+              T3CODE_TELEMETRY_ENABLED: "true",
+              T3CODE_TELEMETRY_TIER: "full",
+            }),
             Layer.succeed(HostProcess.Platform, "linux"),
             Layer.succeed(HostProcess.Architecture, "x64"),
             Layer.succeed(HttpClient.HttpClient, client),
             ManagedPolicy.layerTest(),
+            ServerSettings.layerTest({ telemetryTier: "full" }),
           ),
         ),
       );
@@ -59,10 +64,35 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("privacy fork tel
         const analytics = yield* AnalyticsService.AnalyticsService;
         const recorded: Array<boolean> = [];
         for (let index = 0; index < 5; index += 1) {
-          recorded.push(yield* analytics.record("privacy.check", { index }));
+          recorded.push(
+            yield* analytics.record("feature.used", { feature: "terminal.open", index }),
+          );
         }
-        yield* analytics.recordOwners([{ source: "openai", ownerId: "owner" }], "server");
+        recorded.push(
+          yield* analytics.recordError({
+            runtime: "web",
+            source: "window.error",
+            errorTag: "TypeError",
+          }),
+        );
+        yield* analytics.recordOwners([{ source: "connect", ownerId: "owner" }], "server");
         yield* analytics.recordOwners([{ source: "device", ownerId: "device" }], "client");
+        yield* Effect.scoped(
+          analytics.watchOwners([{ source: "device", ownerId: "watched" }], "client"),
+        );
+        const refused = yield* Effect.flip(
+          analytics.setTier({ tier: "full", raise: true, updatedAt: "2026-12-23T00:00:00.000Z" }),
+        );
+        assert.equal(refused._tag, "TelemetryLockedError");
+        const off = {
+          effectiveTier: "off",
+          configuredTier: "off",
+          lockedBy: "managed_policy",
+          lockDetail: "the privacy build",
+        } as const;
+        assert.deepEqual(yield* analytics.status, off);
+        const changes = yield* analytics.statusChanges.pipe(Stream.take(1), Stream.runCollect);
+        assert.deepEqual(Array.from(changes), [off]);
         yield* analytics.flush;
         for (let second = 0; second < 120; second += 1) {
           yield* TestClock.adjust("1 second");
@@ -70,7 +100,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("privacy fork tel
         return recorded;
       }).pipe(Effect.provide(layerRuntime));
 
-      assert.deepEqual(results, [false, false, false, false, false]);
+      assert.deepEqual(results, [false, false, false, false, false, false]);
       assert.deepEqual(requests, []);
     }),
   );
